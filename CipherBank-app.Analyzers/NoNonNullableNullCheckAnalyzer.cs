@@ -110,8 +110,10 @@ public sealed class NoNonNullableNullCheckAnalyzer : DiagnosticAnalyzer
                 isPattern.Expression,
                 isPattern.GetLocation(),
                 skipConditionalAccessOperand: true);
+            return;
         }
-        else if (NullCheckSyntax.IsEmptyObjectPattern(isPattern.Pattern))
+
+        if (NullCheckSyntax.IsEmptyObjectPattern(isPattern.Pattern))
         {
             ReportIfNonNullable(
                 context,
