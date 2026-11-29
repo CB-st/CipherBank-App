@@ -147,9 +147,12 @@ public sealed class NoNonNullableNullCheckAnalyzerTests
                 void CheckNotNull<T>(T value) where T : notnull => _ = {|CB1006:value is null|};
                 void CheckStruct<T>(T value) where T : struct => _ = {|CB1006:object.Equals(value, null)|};
                 void CheckClass<T>(T value) where T : class => {|CB1006:System.ArgumentNullException.ThrowIfNull(value)|};
+                void CheckClassEmptyObject<T>(T value) where T : class => _ = {|CB1006:value is { }|};
                 void CheckBase<T>(T value) where T : BaseItem => _ = {|CB1006:value ?? value|};
                 void CheckInterface<T>(T value) where T : IMarker => _ = {|CB1006:value is null|};
 
+                void AllowStructEmptyObject<T>(T value) where T : struct => _ = value is { };
+                void AllowNotNullEmptyObject<T>(T value) where T : notnull => _ = value is { };
                 void AllowUnconstrained<T>(T value) => _ = value is null;
                 void AllowNullableClass<T>(T value) where T : class? => _ = value is null;
                 void AllowNullableBase<T>(T value) where T : BaseItem? => _ = value is null;
@@ -180,6 +183,8 @@ public sealed class NoNonNullableNullCheckAnalyzerTests
                     string nonNull,
                     string? maybeNull,
                     string?[] nullableArray,
+                    int count,
+                    Guid id,
                     int? maybeInt,
                     BaseType baseValue,
                     Action callback)
@@ -202,6 +207,10 @@ public sealed class NoNonNullableNullCheckAnalyzerTests
                     _ = maybeNull?.Trim() ?? "fallback";
                     _ = maybeNull?.Equals(null);
 
+                    _ = count is { };
+                    _ = count is { } boundCount ? boundCount : 0;
+                    _ = id is { };
+                    _ = maybeInt is { };
                     _ = maybeInt is null;
                     _ = maybeInt ?? 0;
                     _ = maybeInt?.ToString();
@@ -311,6 +320,7 @@ public sealed class NoNonNullableNullCheckAnalyzerTests
                     System.ArgumentNullException.ThrowIfNull(unknownParam: text);
                     _ = ObliviousSample.Current?.Length;
                     _ = ObliviousSample.GetItem() == null;
+                    _ = 42 is not { };
                     _ = dyn == null;
                     _ = ptr == null;
                 }

@@ -22,11 +22,14 @@ internal static class NonNullableTypeClassifier
     internal static string? TryGetNonNullableTypeName(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool referenceTypesOnly = false)
     {
         TypeInfo typeInfo = semanticModel.GetTypeInfo(expression, cancellationToken);
         ITypeSymbol? type = typeInfo.Type;
-        if (type is null || IsUnsupportedTypeKind(type))
+        if (type is null
+            || IsUnsupportedTypeKind(type)
+            || (referenceTypesOnly && !type.IsReferenceType))
         {
             return null;
         }

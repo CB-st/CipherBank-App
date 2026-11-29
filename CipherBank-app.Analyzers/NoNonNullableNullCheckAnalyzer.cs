@@ -103,13 +103,22 @@ public sealed class NoNonNullableNullCheckAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeIsPattern(SyntaxNodeAnalysisContext context)
     {
         IsPatternExpressionSyntax isPattern = (IsPatternExpressionSyntax)context.Node;
-        if (NullCheckSyntax.IsPureNullPattern(isPattern.Pattern))
+        if (NullCheckSyntax.IsExplicitNullPattern(isPattern.Pattern))
         {
             ReportIfNonNullable(
                 context,
                 isPattern.Expression,
                 isPattern.GetLocation(),
                 skipConditionalAccessOperand: true);
+        }
+        else if (NullCheckSyntax.IsEmptyObjectPattern(isPattern.Pattern))
+        {
+            ReportIfNonNullable(
+                context,
+                isPattern.Expression,
+                isPattern.GetLocation(),
+                skipConditionalAccessOperand: true,
+                referenceTypesOnly: true);
         }
     }
 
@@ -139,7 +148,8 @@ public sealed class NoNonNullableNullCheckAnalyzer : DiagnosticAnalyzer
         SyntaxNodeAnalysisContext context,
         ExpressionSyntax expression,
         Location diagnosticLocation,
-        bool skipConditionalAccessOperand)
+        bool skipConditionalAccessOperand,
+        bool referenceTypesOnly = false)
     {
         ExpressionSyntax unwrapped = NullCheckSyntax.UnwrapParentheses(expression);
         if (skipConditionalAccessOperand && unwrapped is ConditionalAccessExpressionSyntax)
@@ -150,7 +160,8 @@ public sealed class NoNonNullableNullCheckAnalyzer : DiagnosticAnalyzer
         string? typeName = NonNullableTypeClassifier.TryGetNonNullableTypeName(
             unwrapped,
             context.SemanticModel,
-            context.CancellationToken);
+            context.CancellationToken,
+            referenceTypesOnly);
         if (typeName is not null)
         {
             context.ReportDiagnostic(Diagnostic.Create(

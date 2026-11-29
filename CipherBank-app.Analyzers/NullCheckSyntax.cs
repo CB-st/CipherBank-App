@@ -65,19 +65,24 @@ internal static class NullCheckSyntax
         => GetNullPairOperand(binary.Left, binary.Right);
 
     /// <summary>
-    /// True when <paramref name="pattern"/> is <c>null</c>, <c>not null</c>, <c>{ }</c>, or <c>not { }</c>.
+    /// True when <paramref name="pattern"/> is <c>null</c> or <c>not null</c>.
     /// Use: High (every <c>is</c> pattern). Scope: <see cref="NoNonNullableNullCheckAnalyzer"/>.
     /// </summary>
-    internal static bool IsPureNullPattern(PatternSyntax pattern)
-    {
-        PatternSyntax unwrapped = UnwrapParentheses(pattern);
-        if (unwrapped is UnaryPatternSyntax { RawKind: (int)SyntaxKind.NotPattern } unary)
-        {
-            return IsNullOrEmptyObjectPattern(UnwrapParentheses(unary.Pattern));
-        }
+    internal static bool IsExplicitNullPattern(PatternSyntax pattern)
+        => UnwrapNullCheckPatternCore(pattern) is ConstantPatternSyntax constant
+            && IsNullLiteral(constant.Expression);
 
-        return IsNullOrEmptyObjectPattern(unwrapped);
-    }
+    /// <summary>
+    /// True when <paramref name="pattern"/> is an untyped empty property pattern (<c>{ }</c> or <c>not { }</c>).
+    /// Use: High (every <c>is</c> pattern). Scope: <see cref="NoNonNullableNullCheckAnalyzer"/>.
+    /// </summary>
+    internal static bool IsEmptyObjectPattern(PatternSyntax pattern)
+        => UnwrapNullCheckPatternCore(pattern) is RecursivePatternSyntax
+        {
+            Type: null,
+            PositionalPatternClause: null,
+            PropertyPatternClause.Subpatterns.Count: 0,
+        };
 
     /// <summary>
     /// Peels enclosing parenthesized expressions.
@@ -122,18 +127,13 @@ internal static class NullCheckSyntax
         return leftIsNull ? right : left;
     }
 
-    private static bool IsNullOrEmptyObjectPattern(PatternSyntax pattern)
-        => pattern switch
-        {
-            ConstantPatternSyntax constant => IsNullLiteral(constant.Expression),
-            RecursivePatternSyntax recursive => IsEmptyObjectPattern(recursive),
-            _ => false,
-        };
-
-    private static bool IsEmptyObjectPattern(RecursivePatternSyntax pattern)
-        => pattern.Type is null
-            && pattern.PositionalPatternClause is null
-            && pattern.PropertyPatternClause is { Subpatterns.Count: 0 };
+    private static PatternSyntax UnwrapNullCheckPatternCore(PatternSyntax pattern)
+    {
+        PatternSyntax unwrapped = UnwrapParentheses(pattern);
+        return unwrapped is UnaryPatternSyntax { RawKind: (int)SyntaxKind.NotPattern } unary
+            ? UnwrapParentheses(unary.Pattern)
+            : unwrapped;
+    }
 
     private static bool IsNullLiteral(ExpressionSyntax expression)
         => UnwrapParentheses(expression).IsKind(SyntaxKind.NullLiteralExpression);
