@@ -23,12 +23,16 @@ namespace CipherBank_app.ViewModels;
 /// <summary>
 /// ViewModel for the Wallet page displaying user's cryptocurrency wallets and transactions.
 /// </summary>
-public partial class WalletViewModel : ObservableObject, IDisposable
+public partial class WalletViewModel(
+    ILogger<WalletViewModel> logger,
+    IProductClient product,
+    IErrorHandler errorHandler,
+    IDialogService dialog) : ObservableObject, IDisposable
 {
-    private readonly ILogger<WalletViewModel> _logger;
-    private readonly IProductClient _product;
-    private readonly IErrorHandler _errorHandler;
-    private readonly IDialogService _dialog;
+    private readonly ILogger<WalletViewModel> _logger = logger;
+    private readonly IProductClient _product = product;
+    private readonly IErrorHandler _errorHandler = errorHandler;
+    private readonly IDialogService _dialog = dialog;
     private CancellationTokenSource? _cts;
     private bool _disposed;
 
@@ -61,10 +65,6 @@ public partial class WalletViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial WalletCardItem? FocusedWalletCard { get; set; }
 
-    /// <summary>Gets or sets the total wallet balance.</summary>
-    [ObservableProperty]
-    public partial decimal TotalBalance { get; set; }
-
     /// <summary>Gets or sets the total wallet balance in USD.</summary>
     [ObservableProperty]
     public partial decimal TotalBalanceUsd { get; set; }
@@ -96,20 +96,6 @@ public partial class WalletViewModel : ObservableObject, IDisposable
     /// <summary>Gets or sets a value indicating whether a send is in progress.</summary>
     [ObservableProperty]
     public partial bool IsSending { get; set; }
-
-    public WalletViewModel(
-        ILogger<WalletViewModel> logger,
-        IProductClient product,
-        IErrorHandler errorHandler,
-        INavigationService navigation,
-        IDialogService dialog)
-    {
-        _logger = logger;
-        _product = product;
-        _errorHandler = errorHandler;
-        _ = navigation; // Reserved for future navigation needs
-        _dialog = dialog;
-    }
 
     /// <summary>
     /// Cancels any ongoing operations when leaving the page.
