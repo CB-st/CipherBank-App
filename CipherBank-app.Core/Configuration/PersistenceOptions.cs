@@ -9,7 +9,7 @@ namespace CipherBank_app.Configuration;
 /// <summary>Settings for the on-device EF Core database.</summary>
 public sealed class PersistenceOptions
 {
-    public string DatabaseName { get; set; } = "cipherbank.db";
+    public string DatabaseName { get; init; } = "cipherbank.db";
 
     /// <summary>
     /// Demo payees inserted when the recipients table is empty. Stable ids; changing them duplicates rows.
