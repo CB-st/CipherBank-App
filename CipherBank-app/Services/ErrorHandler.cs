@@ -10,22 +10,17 @@ namespace CipherBank_app.Services;
 /// <summary>
 /// Centralizes API error handling: sets ErrorMessage, clears the stored session, and navigates to Login on 401.
 /// </summary>
-public sealed class ErrorHandler : IErrorHandler
+public sealed class ErrorHandler(
+    INavigationService navigation,
+    Func<IAuthService> createAuth) : IErrorHandler
 {
-    private readonly INavigationService _navigation;
-    private readonly Func<IAuthService> _createAuth;
+    private readonly INavigationService _navigation = navigation
+        ?? throw new ArgumentNullException(nameof(navigation));
+    private readonly Func<IAuthService> _createAuth = createAuth
+        ?? throw new ArgumentNullException(nameof(createAuth));
     private readonly Lock _sessionInvalidationLock = new();
     private readonly HashSet<int> _sessionInvalidationsInProgress = new();
     private int _loginRedirectInProgress;
-
-    public ErrorHandler(INavigationService navigation, Func<IAuthService> createAuth)
-    {
-        ArgumentNullException.ThrowIfNull(navigation);
-        ArgumentNullException.ThrowIfNull(createAuth);
-        _navigation = navigation;
-        _createAuth = createAuth;
-    }
-
     public async Task<bool> HandleApiErrorsAsync(
         Func<Task> operation,
         Action<string?> setErrorMessage,
