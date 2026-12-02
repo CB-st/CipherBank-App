@@ -43,8 +43,6 @@ public static class UserDataPackCodec
         IReadOnlyList<UserDataPlainBlock> plainBlocks,
         IUserDataBlockCipher blockCipher)
     {
-        ArgumentNullException.ThrowIfNull(plainBlocks);
-        ArgumentNullException.ThrowIfNull(blockCipher);
         EnsureKek(kek);
 
         string usernameHashHex = UserDataUsernameHash.HashHex(username);
@@ -120,6 +118,10 @@ public static class UserDataPackCodec
     /// <summary>
     /// Opens a pack with an injected block cipher. Use: Medium (suite). Scope: userdata restore.
     /// </summary>
+    /// <remarks>
+    /// Null entries and entries with a missing, null, empty, or whitespace-only type are reported as malformed
+    /// even when unknown types are skipped.
+    /// </remarks>
     public static UserDataPackOpenResult OpenPack(
         UserDataPackWire pack,
         string username,
@@ -127,8 +129,6 @@ public static class UserDataPackCodec
         IUserDataBlockCipher blockCipher,
         bool skipUnknownTypes)
     {
-        ArgumentNullException.ThrowIfNull(pack);
-        ArgumentNullException.ThrowIfNull(blockCipher);
         EnsureKek(kek);
         ValidatePackHeader(pack, username);
 
@@ -136,27 +136,9 @@ public static class UserDataPackCodec
         Dictionary<string, string> opened = new(StringComparer.Ordinal);
         List<UserDataBlockFailure> failed = [];
 
-        foreach (UserDataBlockWire block in pack.Blocks)
+        foreach (UserDataBlockWire? block in pack.Blocks)
         {
-            if (skipUnknownTypes && !UserDataBlockTypes.IsKnown(block.Type))
-            {
-                continue;
-            }
-
-            try
-            {
-                opened[block.Id] = blockCipher.Open(block, kek, usernameHashHex, pack.ContentVersion);
-            }
-            catch (CryptographicException)
-            {
-                // Keep authenticated blocks, but report the failure so the caller can mark it dirty.
-                failed.Add(new UserDataBlockFailure(block.Id, block.Type, UserDataBlockFailureReason.AuthenticationFailed));
-            }
-            catch (FormatException)
-            {
-                // Malformed Base64 nonce/tag/ciphertext: report it rather than returning a silent partial restore.
-                failed.Add(new UserDataBlockFailure(block.Id, block.Type, UserDataBlockFailureReason.Malformed));
-            }
+            OpenEntry(block, kek, usernameHashHex, pack.ContentVersion, blockCipher, skipUnknownTypes, (opened, failed));
         }
 
         return new UserDataPackOpenResult(opened, failed);
@@ -168,7 +150,6 @@ public static class UserDataPackCodec
     /// </summary>
     public static string EncodeBlob(UserDataPackWire pack)
     {
-        ArgumentNullException.ThrowIfNull(pack);
         byte[] utf8 = JsonSerializer.SerializeToUtf8Bytes(pack, JsonOptions);
         return Convert.ToBase64String(utf8);
     }
@@ -225,6 +206,59 @@ public static class UserDataPackCodec
         uint contentVersion,
         ReadOnlySpan<byte> nonce)
         => DefaultBlocks.SealWithNonce(plain, kek, usernameHashHex, contentVersion, nonce);
+
+    private static void OpenEntry(
+        UserDataBlockWire? block,
+        ReadOnlySpan<byte> kek,
+        string usernameHashHex,
+        uint contentVersion,
+        IUserDataBlockCipher blockCipher,
+        bool skipUnknownTypes,
+        (Dictionary<string, string> Opened, List<UserDataBlockFailure> Failed) results)
+    {
+        string? type = block?.Type;
+        if (block is null || string.IsNullOrWhiteSpace(type))
+        {
+            results.Failed.Add(CreateMalformedFailure(block));
+            return;
+        }
+
+        if (skipUnknownTypes && !UserDataBlockTypes.IsKnown(type))
+        {
+            return;
+        }
+
+        string? id = block.Id;
+        if (string.IsNullOrWhiteSpace(id)
+            || block.NonceBase64 is null
+            || block.TagBase64 is null
+            || block.CiphertextBase64 is null)
+        {
+            results.Failed.Add(CreateMalformedFailure(block));
+            return;
+        }
+
+        try
+        {
+            results.Opened[id] = blockCipher.Open(block, kek, usernameHashHex, contentVersion);
+        }
+        catch (CryptographicException)
+        {
+            // Keep authenticated blocks, but report the failure so the caller can mark it dirty.
+            results.Failed.Add(new UserDataBlockFailure(id, type, UserDataBlockFailureReason.AuthenticationFailed));
+        }
+        catch (FormatException)
+        {
+            // Malformed Base64 nonce/tag/ciphertext: report it rather than returning a silent partial restore.
+            results.Failed.Add(CreateMalformedFailure(block));
+        }
+    }
+
+    private static UserDataBlockFailure CreateMalformedFailure(UserDataBlockWire? block)
+        => new(NormalizeHeaderValue(block?.Id), NormalizeHeaderValue(block?.Type), UserDataBlockFailureReason.Malformed);
+
+    private static string NormalizeHeaderValue(string? value)
+        => string.IsNullOrWhiteSpace(value) ? string.Empty : value;
 
     private static void EnsureKek(ReadOnlySpan<byte> kek)
     {

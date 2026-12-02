@@ -13,6 +13,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
+    <!-- Existing host dependencies compile the real linked LoginViewModel and its generators. -->
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="NBitcoin" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -29,7 +33,6 @@
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <!-- Desktop e_sqlite3 pin (NU1903); Android uses sqlitepclraw.lib.e_sqlite3.android from Core -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
@@ -42,5 +45,28 @@
     <ProjectReference Include="..\CipherBank-app.Core\CipherBank-app.Core.csproj" />
     <ProjectReference Include="..\CipherBank-app.ChallengePass\CipherBank-app.ChallengePass.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../CipherBank-app/Services/Handlers/AuthHeaderHandler.cs" Link="Host/AuthHeaderHandler.cs" />
+    <Compile Include="../CipherBank-app/ViewModels/LoginViewModel.cs" Link="Host/LoginViewModel.cs" />
+    <Compile Include="../CipherBank-app/Services/INavigationService.cs" Link="Host/INavigationService.cs" />
+    <Compile Include="../CipherBank-app/Services/IDialogService.cs" Link="Host/IDialogService.cs" />
+    <Compile Include="../CipherBank-app/Services/ISettingsService.cs" Link="Host/ISettingsService.cs" />
+    <Compile Include="../CipherBank-app/Services/SessionProofMode.cs" Link="Host/SessionProofMode.cs" />
+    <Compile Include="../CipherBank-app/Constants/Routes.cs" Link="Host/Routes.cs" />
+  </ItemGroup>
+
+  <Target Name="AddLinkedHostCopyrightConfig" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_LinkedHostConfigFile>$(IntermediateOutputPath)LinkedHostCopyright.globalconfig</_LinkedHostConfigFile>
+      <_LinkedHostConfigRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..').Replace('\', '/'))</_LinkedHostConfigRoot>
+      <_LinkedHostConfigText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../CipherBank-app.Tests.linked-host.editorconfig').Replace('@RepositoryRoot@', '$(_LinkedHostConfigRoot)'))</_LinkedHostConfigText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_LinkedHostConfigFile)" Lines="$(_LinkedHostConfigText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EditorConfigFiles Include="$(_LinkedHostConfigFile)" />
+      <FileWrites Include="$(_LinkedHostConfigFile)" />
+    </ItemGroup>
+  </Target>
 
 </Project>
