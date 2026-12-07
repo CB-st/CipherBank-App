@@ -13,53 +13,10 @@ namespace CipherBank_app.Services.Handlers;
 /// Authentication endpoints remain anonymous; every other request fails before transport
 /// if a stored or refreshed access token cannot be attached.
 /// </summary>
-public sealed partial class AuthHeaderHandler : DelegatingHandler
+public sealed partial class AuthHeaderHandler(IServiceProvider serviceProvider) : DelegatingHandler
 {
-    private readonly IServiceProvider _serviceProvider;
-    private readonly ILogger<AuthHeaderHandler>? _logger;
-
-    public AuthHeaderHandler(IServiceProvider serviceProvider)
-    {
-        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
-        _logger = serviceProvider.GetService(typeof(ILogger<AuthHeaderHandler>)) as ILogger<AuthHeaderHandler>;
-    }
-
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        if (IsAuthEndpoint(ExtractPath(request.RequestUri)))
-        {
-            return await base.SendAsync(request, cancellationToken);
-        }
-
-        try
-        {
-            string token = await ResolveBearerTokenAsync(request.RequestUri, cancellationToken);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            if (_logger != null)
-            {
-                LogAddedBearerToken(_logger, request.RequestUri);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (HttpRequestException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            if (_logger != null)
-            {
-                LogErrorAddingAuthHeader(_logger, ex);
-            }
-
-            throw new HttpRequestException("Unable to authenticate this request.", ex);
-        }
-
-        return await base.SendAsync(request, cancellationToken);
-    }
+    private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+    private readonly ILogger<AuthHeaderHandler>? _logger = serviceProvider.GetService<ILogger<AuthHeaderHandler>>();
 
     private static string ExtractPath(Uri? requestUri)
     {
@@ -103,9 +60,46 @@ public sealed partial class AuthHeaderHandler : DelegatingHandler
     [LoggerMessage(Level = LogLevel.Warning, Message = "Error adding auth header; request will fail")]
     private static partial void LogErrorAddingAuthHeader(ILogger logger, Exception ex);
 
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (IsAuthEndpoint(ExtractPath(request.RequestUri)))
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+
+        try
+        {
+            string token = await ResolveBearerTokenAsync(request.RequestUri, cancellationToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (_logger != null)
+            {
+                LogAddedBearerToken(_logger, request.RequestUri);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (_logger != null)
+            {
+                LogErrorAddingAuthHeader(_logger, ex);
+            }
+
+            throw new HttpRequestException("Unable to authenticate this request.", ex);
+        }
+
+        return await base.SendAsync(request, cancellationToken);
+    }
+
     private async Task<string> ResolveBearerTokenAsync(Uri? requestUri, CancellationToken cancellationToken)
     {
-        IAuthService? authService = _serviceProvider.GetService(typeof(IAuthService)) as IAuthService;
+        IAuthService? authService = _serviceProvider.GetService<IAuthService>();
         if (authService is null)
         {
             if (_logger is not null)
