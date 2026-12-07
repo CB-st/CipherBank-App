@@ -5,16 +5,16 @@
 namespace CipherBank_app.Persist;
 
 /// <summary>Persists account-bootstrap preferences and recipients through their individual stores.</summary>
-internal sealed class PrefsRecipientBootstrapStateStore(IPrefsStore prefs, IRecipientRepository recipients)
+internal sealed class PrefsRecipientBootstrapStateStore(IPrefsStore prefsStore, IRecipientRepository recipientsRepo)
     : IAccountBootstrapStateStore
 {
     /// <inheritdoc />
-    public async Task CommitAsync(UserPrefs mergedPrefs, IReadOnlyList<AchRecipientRow> rows, CancellationToken ct)
+    public async Task CommitAsync(UserPrefs prefs, IReadOnlyList<AchRecipientRow> recipients, CancellationToken ct)
     {
-        await prefs.SaveAsync(mergedPrefs, ct).ConfigureAwait(false);
-        foreach (AchRecipientRow row in rows)
+        await prefsStore.SaveAsync(prefs, ct).ConfigureAwait(false);
+        foreach (AchRecipientRow row in recipients)
         {
-            await recipients.UpsertAsync(row, ct).ConfigureAwait(false);
+            await recipientsRepo.UpsertAsync(row, ct).ConfigureAwait(false);
         }
     }
 }
