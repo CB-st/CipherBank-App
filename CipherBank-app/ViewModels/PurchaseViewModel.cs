@@ -221,7 +221,6 @@ public partial class PurchaseViewModel(
     /// <summary>
     /// Calculates the total cost including fees.
     /// </summary>
-    [RelayCommand]
     private void CalculateTotalCost()
     {
         if (SelectedCrypto == null || Amount <= 0)
