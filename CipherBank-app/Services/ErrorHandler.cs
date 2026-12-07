@@ -16,11 +16,14 @@ public sealed class ErrorHandler(
 {
     private readonly INavigationService _navigation = navigation
         ?? throw new ArgumentNullException(nameof(navigation));
+
     private readonly Func<IAuthService> _createAuth = createAuth
         ?? throw new ArgumentNullException(nameof(createAuth));
+
     private readonly Lock _sessionInvalidationLock = new();
     private readonly HashSet<int> _sessionInvalidationsInProgress = new();
     private int _loginRedirectInProgress;
+
     public async Task<bool> HandleApiErrorsAsync(
         Func<Task> operation,
         Action<string?> setErrorMessage,

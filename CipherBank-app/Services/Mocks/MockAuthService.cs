@@ -133,10 +133,7 @@ public sealed partial class MockAuthService : IAuthService
 
     public Task<int> CaptureSessionAsync() => _sessionGuard.CaptureAsync();
 
-    public async Task LogoutAsync()
-    {
-        await LogoutAsync(await CaptureSessionAsync());
-    }
+    public async Task LogoutAsync() => await LogoutAsync(await CaptureSessionAsync());
 
     public async Task<bool> LogoutAsync(int capturedGeneration)
     {

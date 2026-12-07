@@ -94,10 +94,7 @@ public sealed partial class AuthService(ILogger<AuthService> logger, HttpClient 
 
     public Task<int> CaptureSessionAsync() => sessionGuard.CaptureAsync();
 
-    public async Task LogoutAsync()
-    {
-        await LogoutCoreAsync();
-    }
+    public async Task LogoutAsync() => await LogoutCoreAsync();
 
     public Task<bool> LogoutAsync(int capturedGeneration) => LogoutCoreAsync(capturedGeneration);
 
@@ -145,7 +142,7 @@ public sealed partial class AuthService(ILogger<AuthService> logger, HttpClient 
 
     private async Task<bool> LogoutCoreAsync(int? capturedGeneration = null)
     {
-        var session = await sessionGuard.CaptureLogoutAsync(
+        (int Generation, string? RefreshToken)? session = await sessionGuard.CaptureLogoutAsync(
             async () => (await GetStoredTokenAsync())?.RefreshToken, capturedGeneration);
         if (!session.HasValue)
         {
