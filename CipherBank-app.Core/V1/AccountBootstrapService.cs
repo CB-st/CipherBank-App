@@ -10,27 +10,29 @@ namespace CipherBank_app.V1;
 public sealed class AccountBootstrapService(
     IProductClient api,
     IPrefsStore prefs,
-    IRecipientRepository recipients,
+    IAccountBootstrapStateStore stateStore,
     TimeProvider timeProvider,
     ProductSessionAuthority? authority) : IAccountBootstrapService
 {
     private readonly IProductClient _api = api;
     private readonly IPrefsStore _prefs = prefs;
-    private readonly IRecipientRepository _recipients = recipients;
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly IAccountBootstrapStateStore _stateStore = stateStore;
+    private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ProductSessionAuthority? _authority = authority;
 
-    public AccountBootstrapService(IProductClient api, IPrefsStore prefs, IRecipientRepository recipients)
-        : this(api, prefs, recipients, TimeProvider.System)
+    /// <summary>Initializes a new instance of the <see cref="AccountBootstrapService"/> class.</summary>
+    public AccountBootstrapService(IProductClient api, IPrefsStore prefs, IAccountBootstrapStateStore stateStore)
+        : this(api, prefs, stateStore, TimeProvider.System, null)
     {
     }
 
+    /// <summary>Initializes a new instance of the <see cref="AccountBootstrapService"/> class.</summary>
     public AccountBootstrapService(
         IProductClient api,
         IPrefsStore prefs,
-        IRecipientRepository recipients,
+        IAccountBootstrapStateStore stateStore,
         TimeProvider timeProvider)
-        : this(api, prefs, recipients, timeProvider, null)
+        : this(api, prefs, stateStore, timeProvider, null)
     {
     }
 
@@ -41,19 +43,38 @@ public sealed class AccountBootstrapService(
     {
         authority ??= _authority;
         AccountBootstrapDto bootstrap = await _api.GetAccountBootstrapAsync(ct).ConfigureAwait(false);
-
-        UserPrefs local = await _prefs.LoadAsync(ct).ConfigureAwait(false);
         await WriteAsync(
             operation,
-            async () =>
-            {
-                PrefsMerge.Merge(local, bootstrap.ResolvedPrefs);
-                await _prefs.SaveAsync(local, ct).ConfigureAwait(false);
-            },
+            () => ApplyLocalAsync(bootstrap, ct),
             authority,
             ct).ConfigureAwait(false);
+    }
 
-        foreach (BootstrapRecipientDto contact in bootstrap.ResolvedRecipients)
+    private static async Task WriteAsync(ProductSessionOperation? operation, Func<Task> action, ProductSessionAuthority? authority, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (authority is not null && operation is not null)
+        {
+            await authority.RunLocalAsync(operation, action, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await action().ConfigureAwait(false);
+        }
+    }
+
+    private async Task ApplyLocalAsync(AccountBootstrapDto bootstrap, CancellationToken ct)
+    {
+        UserPrefs local = await _prefs.LoadAsync(ct).ConfigureAwait(false);
+        List<AchRecipientRow> rows = BuildRecipients(bootstrap.ResolvedRecipients);
+        PrefsMerge.Merge(local, bootstrap.ResolvedPrefs);
+        await _stateStore.CommitAsync(local, rows, ct).ConfigureAwait(false);
+    }
+
+    private List<AchRecipientRow> BuildRecipients(IReadOnlyList<BootstrapRecipientDto> contacts)
+    {
+        List<AchRecipientRow> rows = [];
+        foreach (BootstrapRecipientDto contact in contacts)
         {
             string? routing = contact.ResolvedRouting;
             if (string.IsNullOrWhiteSpace(routing))
@@ -81,7 +102,7 @@ public sealed class AccountBootstrapService(
             }
 
             string accountPlaceholder = "****" + last4;
-            AchRecipientRow row = new(
+            rows.Add(new AchRecipientRow(
                 contact.ResolvedId,
                 name.Trim(),
                 contact.ResolvedHolder,
@@ -92,21 +113,9 @@ public sealed class AccountBootstrapService(
                 contact.ResolvedMemo,
                 AchRecipientValidation.MaskAccount(accountPlaceholder),
                 AchRecipientValidation.MaskRouting(digits),
-                _timeProvider.GetUtcNow());
-            await WriteAsync(operation, () => _recipients.UpsertAsync(row, ct), authority, ct).ConfigureAwait(false);
+                _timeProvider.GetUtcNow()));
         }
-    }
 
-    private static async Task WriteAsync(ProductSessionOperation? operation, Func<Task> action, ProductSessionAuthority? authority, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (authority is not null && operation is not null)
-        {
-            await authority.RunLocalAsync(operation, action, ct).ConfigureAwait(false);
-        }
-        else
-        {
-            await action().ConfigureAwait(false);
-        }
+        return rows;
     }
 }

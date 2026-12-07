@@ -45,13 +45,195 @@ public class AccountBootstrapServiceTests
             },
         });
 
-        AccountBootstrapService svc = new(api, prefs, recipients);
+        MemBootstrapStateStore state = new(prefs, recipients);
+        AccountBootstrapService svc = new(api, prefs, state, TimeProvider.System, null);
         await svc.ApplyAsync(CancellationToken.None);
 
         recipients.Rows.Should().ContainSingle(r => r.Id == "with-last4");
         recipients.Rows.Should().NotContain(r => r.Id == "no-last4");
         recipients.Rows.Single().AccountMask.Should().Be(AchRecipientValidation.MaskAccount("****4021"));
     }
+
+    [Fact]
+    public async Task ApplyAsync_PersistsMergedPrefsAndAllValidRecipients()
+    {
+        MemPrefs prefs = new();
+        MemRecipients recipients = new();
+        BootstrapApi api = new(new AccountBootstrapDto
+        {
+            Prefs = new PrefsWireDto { DefaultSendSpeed = "ach", CoraEnabled = true },
+            Recipients =
+            {
+                CreateRecipient("first", "First Payee", "1234"),
+                CreateRecipient("second", "Second Payee", "9876"),
+            },
+        });
+
+        MemBootstrapStateStore state = new(prefs, recipients);
+        AccountBootstrapService svc = new(api, prefs, state, TimeProvider.System, null);
+        await svc.ApplyAsync(CancellationToken.None);
+
+        prefs.Current.DefaultSendSpeed.Should().Be("ach");
+        prefs.Current.CoraEnabled.Should().BeTrue();
+        recipients.Rows.Should().HaveCount(2);
+        recipients.Rows.Should().ContainSingle(row => row.Id == "first"
+            && row.Name == "First Payee"
+            && row.AccountMask == AchRecipientValidation.MaskAccount("****1234")
+            && row.RoutingMask == AchRecipientValidation.MaskRouting("021000021"));
+        recipients.Rows.Should().ContainSingle(row => row.Id == "second"
+            && row.Name == "Second Payee"
+            && row.AccountMask == AchRecipientValidation.MaskAccount("****9876")
+            && row.RoutingMask == AchRecipientValidation.MaskRouting("021000021"));
+    }
+
+    [Fact]
+    public async Task ApplyAsync_CommitsMergedPrefsAndUpdatedAndNewRecipientsToSqlite()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "cb-bootstrap-" + Guid.NewGuid().ToString("N") + ".db");
+        await using TemporaryDatabase database = new(new FileInfo(path));
+        await database.InitializeAsync();
+        PrefsStore prefs = new(database, TestPreferenceDefaults.Options);
+        RecipientRepository recipients = new(database);
+
+        UserPrefs originalPrefs = await prefs.LoadAsync();
+        originalPrefs.Appearance = "light";
+        originalPrefs.DefaultSendSpeed = "instant";
+        await prefs.SaveAsync(originalPrefs);
+        await recipients.UpsertAsync(new AchRecipientRow(
+            "existing",
+            "Old Payee",
+            "Old Holder",
+            "Old Bank",
+            null,
+            null,
+            "checking",
+            "old memo",
+            "••••1111",
+            "••••0021",
+            DateTimeOffset.UnixEpoch));
+
+        BootstrapApi api = new(new AccountBootstrapDto
+        {
+            Prefs = new PrefsWireDto { DefaultSendSpeed = "ach", CoraEnabled = true },
+            Recipients =
+            {
+                CreateRecipient("existing", "Updated Payee", "1234"),
+                CreateRecipient("new", "New Payee", "9876"),
+            },
+        });
+        AccountBootstrapStateStore state = new(database);
+        AccountBootstrapService svc = new(api, prefs, state, TimeProvider.System, null);
+
+        await svc.ApplyAsync(CancellationToken.None);
+
+        PrefsStore freshPrefs = new(database, TestPreferenceDefaults.Options);
+        UserPrefs persistedPrefs = await freshPrefs.LoadAsync();
+        persistedPrefs.Appearance.Should().Be("light");
+        persistedPrefs.DefaultSendSpeed.Should().Be("ach");
+        persistedPrefs.CoraEnabled.Should().BeTrue();
+
+        RecipientRepository freshRecipients = new(database);
+        IReadOnlyList<AchRecipientRow> persistedRecipients = await freshRecipients.ListAsync();
+        persistedRecipients.Should().HaveCount(2);
+        persistedRecipients.Should().ContainSingle(row => row.Id == "existing"
+            && row.Name == "Updated Payee"
+            && row.AccountMask == AchRecipientValidation.MaskAccount("****1234"));
+        persistedRecipients.Should().ContainSingle(row => row.Id == "new"
+            && row.Name == "New Payee"
+            && row.AccountMask == AchRecipientValidation.MaskAccount("****9876"));
+    }
+
+    [Fact]
+    public Task ApplyAsync_MidWriteFailureLeavesDatabaseUnchanged()
+        => AssertFailedTransactionLeavesDatabaseUnchangedAsync(1);
+
+    [Fact]
+    public Task ApplyAsync_FailureAfterSaveChangesLeavesDatabaseUnchanged()
+        => AssertFailedTransactionLeavesDatabaseUnchangedAsync(0);
+
+    private static async Task AssertFailedTransactionLeavesDatabaseUnchangedAsync(int failAfterStagedRecipientCount)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "cb-bootstrap-" + Guid.NewGuid().ToString("N") + ".db");
+        await using TemporaryDatabase database = new(new FileInfo(path));
+        await database.InitializeAsync();
+        PrefsStore prefs = new(database, TestPreferenceDefaults.Options);
+        RecipientRepository recipients = new(database);
+        UserPrefs originalPrefs = await prefs.LoadAsync();
+        originalPrefs.Appearance = "light";
+        originalPrefs.CoraEnabled = false;
+        originalPrefs.DefaultSendSpeed = "instant";
+        await prefs.SaveAsync(originalPrefs);
+        AchRecipientRow original = new(
+            "first",
+            "Prior First Payee",
+            "Prior Holder",
+            "Prior Bank",
+            null,
+            null,
+            "checking",
+            "prior memo",
+            "••••1111",
+            "••••0021",
+            DateTimeOffset.UnixEpoch);
+        await recipients.UpsertAsync(original);
+        AchRecipientRow retained = new(
+            "retained",
+            "Retained Payee",
+            "Retained Holder",
+            "Bank",
+            null,
+            null,
+            "checking",
+            null,
+            "••••2222",
+            "••••0021",
+            DateTimeOffset.UnixEpoch);
+        await recipients.UpsertAsync(retained);
+        IReadOnlyList<AchRecipientRow> beforeRecipients = await recipients.ListAsync();
+
+        BootstrapApi api = new(new AccountBootstrapDto
+        {
+            Prefs = new PrefsWireDto { DefaultSendSpeed = "ach", CoraEnabled = true, Appearance = "dark" },
+            Recipients =
+            {
+                CreateRecipient("first", "New First Payee", "1234"),
+                CreateRecipient("second", "New Second Payee", "9876"),
+            },
+        });
+        Action<int> failWhileStaged = stagedCount =>
+        {
+            if (failAfterStagedRecipientCount > 0 && stagedCount == failAfterStagedRecipientCount)
+            {
+                throw new InvalidOperationException("Injected failure while transaction is staged.");
+            }
+        };
+        Action? failAfterSaveChanges = failAfterStagedRecipientCount == 0
+            ? () => throw new InvalidOperationException("Injected failure after SaveChanges.")
+            : null;
+        AccountBootstrapStateStore state = new(database, failWhileStaged, failAfterSaveChanges);
+        AccountBootstrapService svc = new(api, prefs, state, TimeProvider.System, null);
+
+        Func<Task> apply = () => svc.ApplyAsync(CancellationToken.None);
+        await apply.Should().ThrowAsync<InvalidOperationException>();
+
+        UserPrefs afterPrefs = await prefs.LoadAsync();
+        afterPrefs.DefaultSendSpeed.Should().Be("instant");
+        afterPrefs.CoraEnabled.Should().BeFalse();
+        afterPrefs.Appearance.Should().Be("light");
+        (await recipients.ListAsync()).Should().BeEquivalentTo(beforeRecipients);
+    }
+
+    private static BootstrapRecipientDto CreateRecipient(string id, string name, string last4)
+        => new()
+        {
+            Id = id,
+            DisplayName = name,
+            AccountHolderName = name,
+            BankName = "Chase",
+            RoutingNumber = "021000021",
+            AccountLast4 = last4,
+            AccountType = "checking",
+        };
 
     private sealed class BootstrapApi(AccountBootstrapDto bootstrap) : IProductClient
     {
@@ -150,6 +332,21 @@ public class AccountBootstrapServiceTests
         public Task DeleteAsync(string id, CancellationToken ct = default)
         {
             Rows.RemoveAll(r => r.Id == id);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemBootstrapStateStore(MemPrefs prefs, MemRecipients recipients) : IAccountBootstrapStateStore
+    {
+        public Task CommitAsync(UserPrefs mergedPrefs, IReadOnlyList<AchRecipientRow> rows, CancellationToken ct)
+        {
+            prefs.Current = mergedPrefs;
+            foreach (AchRecipientRow row in rows)
+            {
+                recipients.Rows.RemoveAll(existing => existing.Id == row.Id);
+                recipients.Rows.Add(row);
+            }
+
             return Task.CompletedTask;
         }
     }
