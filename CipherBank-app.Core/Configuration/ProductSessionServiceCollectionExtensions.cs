@@ -4,6 +4,7 @@
 
 using CipherBank_app.Session;
 using CipherBank_app.V1;
+using CipherBank_app.Persist;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -41,6 +42,9 @@ public static class ProductSessionServiceCollectionExtensions
         services.TryAddSingleton<IPrefsSyncService, PrefsSyncService>();
         services.TryAddSingleton<IAccountBootstrapService, AccountBootstrapService>();
         services.TryAddTransient<ProductAuthHeaderHandler>();
+        services.TryAddSingleton<IAccountBootstrapStateStore>(sp => new PrefsRecipientBootstrapStateStore(
+            sp.GetRequiredService<IPrefsStore>(),
+            sp.GetRequiredService<IRecipientRepository>()));
         return services;
     }
 
