@@ -16,7 +16,7 @@ namespace CipherBank_app.Services.Handlers;
 public sealed partial class AuthHeaderHandler(IServiceProvider serviceProvider) : DelegatingHandler
 {
     private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
-    private readonly ILogger<AuthHeaderHandler>? _logger = serviceProvider.GetService<ILogger<AuthHeaderHandler>>();
+    private readonly ILogger<AuthHeaderHandler>? _logger = serviceProvider.GetService(typeof(ILogger<AuthHeaderHandler>)) as ILogger<AuthHeaderHandler>;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -99,7 +99,7 @@ public sealed partial class AuthHeaderHandler(IServiceProvider serviceProvider) 
 
     private async Task<string> ResolveBearerTokenAsync(Uri? requestUri, CancellationToken cancellationToken)
     {
-        IAuthService? authService = _serviceProvider.GetService<IAuthService>();
+        IAuthService? authService = _serviceProvider.GetService(typeof(IAuthService)) as IAuthService;
         if (authService is null)
         {
             if (_logger is not null)
