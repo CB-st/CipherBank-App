@@ -288,8 +288,26 @@ public partial class PurchaseViewModel(
         {
             LogPurchasing(logger, Amount, SelectedCrypto.Symbol.Value);
 
-            Transaction transaction = await transactionService.PurchaseCryptoAsync(
-                SelectedCrypto.Symbol, Amount, _cts.Token);
+            AssetSymbol symbol = SelectedCrypto.Symbol;
+            decimal amount = Amount;
+            Transaction? transaction = null;
+            bool purchased = await errorHandler.HandleApiErrorsAsync(
+                async () =>
+                {
+                    transaction = await transactionService.PurchaseCryptoAsync(
+                        symbol, amount, _cts.Token);
+                },
+                msg => ErrorMessage = msg);
+
+            if (!purchased || transaction == null)
+            {
+                if (ErrorMessage == null)
+                {
+                    LogPurchaseCancelled(logger);
+                }
+
+                return;
+            }
 
             string successMessage =
                 $"Successfully purchased {transaction.Amount:F8} {transaction.CryptoSymbol}!\n\n" +
