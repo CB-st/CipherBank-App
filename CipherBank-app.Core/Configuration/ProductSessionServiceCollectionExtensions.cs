@@ -2,9 +2,9 @@
 // Copyright (c) CipherBank. Licensed under the BSD 3-Clause License.
 // </copyright>
 
+using CipherBank_app.Persist;
 using CipherBank_app.Session;
 using CipherBank_app.V1;
-using CipherBank_app.Persist;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
