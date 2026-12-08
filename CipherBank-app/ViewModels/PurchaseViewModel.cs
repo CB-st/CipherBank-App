@@ -23,7 +23,8 @@ public partial class PurchaseViewModel(
     ITransactionService transactionService,
     IErrorHandler errorHandler,
     INavigationService navigation,
-    IDialogService dialog)
+    IDialogService dialog,
+    PurchaseInFlightGate purchaseGate)
     : ObservableObject, IQueryAttributable, IDisposable
 {
     private const decimal FeePercentage = 0.015m; // 1.5% fee
@@ -266,6 +267,14 @@ public partial class PurchaseViewModel(
             return;
         }
 
+        if (purchaseGate.IsInFlight)
+        {
+            await dialog.ShowAlertAsync(
+                "Purchase In Progress",
+                "A purchase is already being processed. Wait for it to finish before starting another.");
+            return;
+        }
+
         // Confirm purchase
         string confirmMessage =
             $"Buy {Amount:F8} {SelectedCrypto.Symbol} ({SelectedCrypto.Name})\n\n" +
@@ -288,13 +297,21 @@ public partial class PurchaseViewModel(
             return;
         }
 
-        CancellationToken purchaseToken = _requests.BeginPurchase();
-
-        IsPurchasing = true;
-        ErrorMessage = null;
+        if (!purchaseGate.TryEnter())
+        {
+            await dialog.ShowAlertAsync(
+                "Purchase In Progress",
+                "A purchase is already being processed. Wait for it to finish before starting another.");
+            return;
+        }
 
         try
         {
+            CancellationToken purchaseToken = _requests.BeginPurchase();
+
+            IsPurchasing = true;
+            ErrorMessage = null;
+
             LogPurchasing(logger, Amount, SelectedCrypto.Symbol.Value);
 
             Transaction transaction = await transactionService.PurchaseCryptoAsync(
@@ -352,6 +369,7 @@ public partial class PurchaseViewModel(
         finally
         {
             IsPurchasing = false;
+            purchaseGate.Exit();
         }
     }
 

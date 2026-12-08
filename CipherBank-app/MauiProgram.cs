@@ -4,6 +4,7 @@
 
 using System.Globalization;
 using System.Reflection;
+using CipherBank.Presentation.Purchasing;
 using CipherBank_app.Configuration;
 using CipherBank_app.Extensions;
 using CipherBank_app.Services;
@@ -224,6 +225,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<LoginViewModel>();
         mauiAppBuilder.Services.AddTransient<DashboardViewModel>();
         mauiAppBuilder.Services.AddTransient<WalletViewModel>();
+        mauiAppBuilder.Services.AddSingleton<PurchaseInFlightGate>();
         mauiAppBuilder.Services.AddTransient<PurchaseViewModel>();
         mauiAppBuilder.Services.AddTransient<SettingsViewModel>();
 
