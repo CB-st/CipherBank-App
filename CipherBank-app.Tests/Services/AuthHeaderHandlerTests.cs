@@ -120,8 +120,9 @@ public sealed class AuthHeaderHandlerTests
         using HttpResponseMessage response = await invoker.SendAsync(CreateRequest("wallets"), CancellationToken.None);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        authorization?.Scheme.Should().Be("Bearer");
-        authorization?.Parameter.Should().Be("valid");
+        AuthenticationHeaderValue header = authorization.Should().NotBeNull().Which;
+        header.Scheme.Should().Be("Bearer");
+        header.Parameter.Should().Be("valid");
         auth.Verify(service => service.RefreshAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -209,8 +210,9 @@ public sealed class AuthHeaderHandlerTests
         using HttpResponseMessage response = await invoker.SendAsync(CreateRequest("wallets"), CancellationToken.None);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        authorization?.Scheme.Should().Be("Bearer");
-        authorization?.Parameter.Should().Be("fresh");
+        AuthenticationHeaderValue header = authorization.Should().NotBeNull().Which;
+        header.Scheme.Should().Be("Bearer");
+        header.Parameter.Should().Be("fresh");
     }
 
     [Theory]
