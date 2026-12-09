@@ -5,6 +5,7 @@
 namespace CipherBank.Presentation.Purchasing;
 
 // FENCE: This gate outlives page and view model instances so a remounted Buy page cannot start a second purchase.
+
 /// <summary>
 /// Tracks whether a purchase is active across Buy page and view model instances.
 /// </summary>
