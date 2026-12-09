@@ -92,13 +92,10 @@ public sealed class ProductSessionRegistrationTests
         services.AddSingleton(Mock.Of<ILocalWalletSeeder>());
         services.AddSingleton(Mock.Of<IPrefsStore>());
         services.AddSingleton(Mock.Of<IRecipientRepository>());
+        services.AddSingleton(Mock.Of<IAccountBootstrapStateStore>());
         services.AddSingleton(Mock.Of<IStreamService>());
         services.AddSingleton(TimeProvider.System);
         services.AddProductSessionServices();
-        ServiceDescriptor bootstrapStateStore = services.Last(descriptor =>
-            descriptor.ServiceType == typeof(IAccountBootstrapStateStore));
-        services.Remove(bootstrapStateStore);
-        services.AddSingleton(Mock.Of<IAccountBootstrapStateStore>());
         using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
             ValidateOnBuild = true,
