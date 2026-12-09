@@ -189,6 +189,7 @@ public sealed class ProductSessionRegistrationTests
         services.AddSingleton(prefs.Object);
         services.AddSingleton(Mock.Of<ILocalWalletSeeder>());
         services.AddSingleton(Mock.Of<IRecipientRepository>());
+        services.AddSingleton(Mock.Of<IAccountBootstrapStateStore>());
         services.AddSingleton(TimeProvider.System);
         services.AddProductSessionServices();
         services.AddProductSessionStream(endpoint);
