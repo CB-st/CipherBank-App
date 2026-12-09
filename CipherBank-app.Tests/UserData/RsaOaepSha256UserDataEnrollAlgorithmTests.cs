@@ -5,6 +5,7 @@
 using System.Security.Cryptography;
 using CipherBank_app.UserData;
 using FluentAssertions;
+using Org.BouncyCastle.Crypto;
 using Xunit;
 
 namespace CipherBank_app.Tests.UserData;
@@ -52,21 +53,44 @@ public class RsaOaepSha256UserDataEnrollAlgorithmTests
 
         byte[] challenge = RandomNumberGenerator.GetBytes(96);
         byte[] cipher = _enroll.EncryptChallenge(challenge, keys.PublicKeyPem);
-        byte[] privateKeyCopy = [];
-        try
-        {
-            RsaOaepSha256UserDataEnrollAlgorithm.SetPrivateKeyCopyCreatedCallback(copy => privateKeyCopy = copy);
+        byte[] plain = _enroll.DecryptChallenge(cipher, keys);
 
-            byte[] plain = _enroll.DecryptChallenge(cipher, keys);
+        plain.Should().Equal(challenge);
+    }
 
-            plain.Should().Equal(challenge);
-            privateKeyCopy.Should().NotBeEmpty();
-            privateKeyCopy.Should().OnlyContain(value => value == 0);
-        }
-        finally
-        {
-            RsaOaepSha256UserDataEnrollAlgorithm.SetPrivateKeyCopyCreatedCallback(static _ => { });
-        }
+    [Fact]
+    public void DecryptWithPrivateKeyCopy_ZerosCopy_AfterSuccess()
+    {
+        using UserDataKeyMaterial material = UserDataKeyDerivation.Derive(FixtureMnemonic);
+        using UserDataEnrollKeyPair keys = _enroll.DeriveKeyPair(material.EnrollSeed);
+
+        byte[] challenge = RandomNumberGenerator.GetBytes(96);
+        byte[] cipher = _enroll.EncryptChallenge(challenge, keys.PublicKeyPem);
+        byte[] privateKeyCopy = keys.PrivateKeyPkcs8Der.ToArray();
+
+        byte[] plain = RsaOaepSha256UserDataEnrollAlgorithm.DecryptWithPrivateKeyCopy(privateKeyCopy, cipher);
+
+        plain.Should().Equal(challenge);
+        privateKeyCopy.Should().NotBeEmpty();
+        privateKeyCopy.Should().OnlyContain(value => value == 0);
+    }
+
+    [Fact]
+    public void DecryptWithPrivateKeyCopy_ZerosCopy_WhenDecryptFails()
+    {
+        using UserDataKeyMaterial material = UserDataKeyDerivation.Derive(FixtureMnemonic);
+        using UserDataEnrollKeyPair keys = _enroll.DeriveKeyPair(material.EnrollSeed);
+
+        byte[] challenge = RandomNumberGenerator.GetBytes(96);
+        byte[] cipher = _enroll.EncryptChallenge(challenge, keys.PublicKeyPem);
+        cipher[^1] ^= 1;
+        byte[] privateKeyCopy = keys.PrivateKeyPkcs8Der.ToArray();
+
+        Action act = () => RsaOaepSha256UserDataEnrollAlgorithm.DecryptWithPrivateKeyCopy(privateKeyCopy, cipher);
+
+        act.Should().Throw<InvalidCipherTextException>();
+        privateKeyCopy.Should().NotBeEmpty();
+        privateKeyCopy.Should().OnlyContain(value => value == 0);
     }
 
     [Fact]
