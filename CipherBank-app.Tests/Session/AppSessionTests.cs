@@ -135,7 +135,7 @@ public class AppSessionTests
         InMemoryStreamService stream = new();
         StreamHub hub = new(stream);
         PrefsSyncService prefsSync = new(prefs, api);
-        AccountBootstrapService bootstrap = new(api, prefs, recipients);
+        AccountBootstrapService bootstrap = new(api, prefs, new MemBootstrapStateStore(prefs, recipients));
         ProductSessionCoordinator productSession = new(
             api,
             stream,
@@ -231,6 +231,21 @@ public class AppSessionTests
         public Task DeleteAsync(string id, CancellationToken ct = default)
         {
             Rows.RemoveAll(r => r.Id == id);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemBootstrapStateStore(FakePrefs prefs, MemRecipients recipients) : IAccountBootstrapStateStore
+    {
+        public Task CommitAsync(UserPrefs mergedPrefs, IReadOnlyList<AchRecipientRow> rows, CancellationToken ct)
+        {
+            prefs.Current = mergedPrefs;
+            foreach (AchRecipientRow row in rows)
+            {
+                recipients.Rows.RemoveAll(existing => existing.Id == row.Id);
+                recipients.Rows.Add(row);
+            }
+
             return Task.CompletedTask;
         }
     }

@@ -310,6 +310,7 @@ public sealed class H1H2AuthorityAcceptanceTests
         prefs.Setup(p => p.LoadAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UserPrefs(CipherBank_app.Tests.Persist.TestPreferenceDefaults.Value));
         Mock<IRecipientRepository> recipients = new();
+        Mock<IAccountBootstrapStateStore> stateStore = new();
         Mock<IProductClient> api = new();
         AsyncGate response = new();
         api.Setup(p => p.GetAccountBootstrapAsync(It.IsAny<CancellationToken>())).Returns(async () =>
@@ -317,7 +318,7 @@ public sealed class H1H2AuthorityAcceptanceTests
             await response.PauseAsync();
             return new AccountBootstrapDto();
         });
-        AccountBootstrapService bootstrap = new(api.Object, prefs.Object, recipients.Object, new FixedClock(), authority);
+        AccountBootstrapService bootstrap = new(api.Object, prefs.Object, stateStore.Object, new FixedClock(), authority);
         Task apply = bootstrap.ApplyAsync(CancellationToken.None);
         await response.Entered;
         authority.Invalidate();
@@ -325,6 +326,7 @@ public sealed class H1H2AuthorityAcceptanceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => apply);
         prefs.Verify(p => p.SaveAsync(It.IsAny<UserPrefs>(), It.IsAny<CancellationToken>()), Times.Never);
         recipients.Verify(p => p.UpsertAsync(It.IsAny<AchRecipientRow>(), It.IsAny<CancellationToken>()), Times.Never);
+        stateStore.Verify(p => p.CommitAsync(It.IsAny<UserPrefs>(), It.IsAny<IReadOnlyList<AchRecipientRow>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private sealed class FailingCleanupStore : IProductSessionStore

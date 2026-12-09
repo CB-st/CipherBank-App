@@ -2,6 +2,7 @@
 // Copyright (c) CipherBank. Licensed under the BSD 3-Clause License.
 // </copyright>
 
+using CipherBank_app.Persist;
 using CipherBank_app.Session;
 using CipherBank_app.V1;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,7 @@ public static class ProductSessionServiceCollectionExtensions
         services.TryAddSingleton<IPrefsSyncService, PrefsSyncService>();
         services.TryAddSingleton<IAccountBootstrapService, AccountBootstrapService>();
         services.TryAddTransient<ProductAuthHeaderHandler>();
+        services.TryAddSingleton<IAccountBootstrapStateStore, AccountBootstrapStateStore>();
         return services;
     }
 
