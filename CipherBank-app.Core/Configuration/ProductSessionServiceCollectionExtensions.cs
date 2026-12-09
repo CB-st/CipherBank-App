@@ -42,9 +42,7 @@ public static class ProductSessionServiceCollectionExtensions
         services.TryAddSingleton<IPrefsSyncService, PrefsSyncService>();
         services.TryAddSingleton<IAccountBootstrapService, AccountBootstrapService>();
         services.TryAddTransient<ProductAuthHeaderHandler>();
-        services.TryAddSingleton<IAccountBootstrapStateStore>(sp => new PrefsRecipientBootstrapStateStore(
-            sp.GetRequiredService<IPrefsStore>(),
-            sp.GetRequiredService<IRecipientRepository>()));
+        services.TryAddSingleton<IAccountBootstrapStateStore, AccountBootstrapStateStore>();
         return services;
     }
 
