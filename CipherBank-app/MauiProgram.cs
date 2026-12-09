@@ -4,13 +4,13 @@
 
 using System.Globalization;
 using System.Reflection;
-using CipherBank.Presentation.Purchasing;
 using CipherBank_app.Configuration;
 using CipherBank_app.Extensions;
 using CipherBank_app.Services;
 using CipherBank_app.Services.Mocks;
 using CipherBank_app.ViewModels;
 using CipherBank_app.Views;
+using CipherBank.Presentation.Purchasing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Serilog;
