@@ -7,6 +7,7 @@ using System.Globalization;
 using CipherBank_app.Constants;
 using CipherBank_app.Models;
 using CipherBank_app.Services;
+using CipherBank.Presentation.Purchasing;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -22,12 +23,13 @@ public partial class PurchaseViewModel(
     ITransactionService transactionService,
     IErrorHandler errorHandler,
     INavigationService navigation,
-    IDialogService dialog)
+    IDialogService dialog,
+    PurchaseInFlightGate purchaseGate)
     : ObservableObject, IQueryAttributable, IDisposable
 {
     private const decimal FeePercentage = 0.015m; // 1.5% fee
 
-    private CancellationTokenSource? _cts;
+    private readonly PurchaseRequestLifetime _requests = new();
     private bool _disposed;
 
     /// <summary>Gets or sets the cryptocurrencies available to purchase.</summary>
@@ -79,6 +81,13 @@ public partial class PurchaseViewModel(
     /// </summary>
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        // Shell can reapply the route when Buy is shown again. Selecting a
+        // symbol reloads the catalog, which must not disturb an in-flight purchase.
+        if (IsPurchasing)
+        {
+            return;
+        }
+
         if (!query.TryGetValue("symbol", out object? symbolObj) || symbolObj is not string symbol)
         {
             return;
@@ -89,11 +98,12 @@ public partial class PurchaseViewModel(
     }
 
     /// <summary>
-    /// Cancels any ongoing operations when leaving the page.
+    /// Cancels catalog work when leaving the page.
+    /// An in-flight purchase is left running so a later return can show its result.
     /// </summary>
     public void OnDisappearing()
     {
-        _cts?.Cancel();
+        _requests.CancelWhenPageDisappears(IsPurchasing);
         LogPurchaseDisappearing(logger);
     }
 
@@ -159,13 +169,14 @@ public partial class PurchaseViewModel(
     [RelayCommand]
     private async Task LoadAvailableCryptosAsync()
     {
-        if (IsLoading)
+        // Returning to Buy runs this again. Leave the purchase token alone,
+        // and do not replace the catalog underneath a purchase still in flight.
+        if (IsLoading || IsPurchasing)
         {
             return;
         }
 
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
+        CancellationToken loadToken = _requests.BeginLoad();
 
         IsLoading = true;
         ErrorMessage = null;
@@ -177,7 +188,7 @@ public partial class PurchaseViewModel(
             bool success = await errorHandler.HandleApiErrorsAsync(
                 async () =>
                 {
-                    List<CryptoCurrency> cryptos = await cryptoService.GetCryptoPricesAsync(_cts.Token);
+                    List<CryptoCurrency> cryptos = await cryptoService.GetCryptoPricesAsync(loadToken);
 
                     AvailableCryptos.Clear();
                     foreach (CryptoCurrency crypto in cryptos)
@@ -256,6 +267,14 @@ public partial class PurchaseViewModel(
             return;
         }
 
+        if (purchaseGate.IsInFlight)
+        {
+            await dialog.ShowAlertAsync(
+                "Purchase In Progress",
+                "A purchase is already being processed. Wait for it to finish before starting another.");
+            return;
+        }
+
         // Confirm purchase
         string confirmMessage =
             $"Buy {Amount:F8} {SelectedCrypto.Symbol} ({SelectedCrypto.Name})\n\n" +
@@ -278,18 +297,25 @@ public partial class PurchaseViewModel(
             return;
         }
 
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
-
-        IsPurchasing = true;
-        ErrorMessage = null;
+        if (!purchaseGate.TryEnter())
+        {
+            await dialog.ShowAlertAsync(
+                "Purchase In Progress",
+                "A purchase is already being processed. Wait for it to finish before starting another.");
+            return;
+        }
 
         try
         {
+            CancellationToken purchaseToken = _requests.BeginPurchase();
+
+            IsPurchasing = true;
+            ErrorMessage = null;
+
             LogPurchasing(logger, Amount, SelectedCrypto.Symbol.Value);
 
             Transaction transaction = await transactionService.PurchaseCryptoAsync(
-                SelectedCrypto.Symbol, Amount, _cts.Token);
+                SelectedCrypto.Symbol, Amount, purchaseToken);
 
             string successMessage =
                 $"Successfully purchased {transaction.Amount:F8} {transaction.CryptoSymbol}!\n\n" +
@@ -343,6 +369,7 @@ public partial class PurchaseViewModel(
         finally
         {
             IsPurchasing = false;
+            purchaseGate.Exit();
         }
     }
 
@@ -420,7 +447,7 @@ public partial class PurchaseViewModel(
 
         if (disposing)
         {
-            _cts?.Dispose();
+            _requests.Dispose();
         }
 
         _disposed = true;

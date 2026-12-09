@@ -10,6 +10,7 @@ using CipherBank_app.Services;
 using CipherBank_app.Services.Mocks;
 using CipherBank_app.ViewModels;
 using CipherBank_app.Views;
+using CipherBank.Presentation.Purchasing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -224,6 +225,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<LoginViewModel>();
         mauiAppBuilder.Services.AddTransient<DashboardViewModel>();
         mauiAppBuilder.Services.AddTransient<WalletViewModel>();
+        mauiAppBuilder.Services.AddSingleton<PurchaseInFlightGate>();
         mauiAppBuilder.Services.AddTransient<PurchaseViewModel>();
         mauiAppBuilder.Services.AddTransient<SettingsViewModel>();
 
