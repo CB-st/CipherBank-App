@@ -6,11 +6,13 @@ CipherBank-App documentation is organized from architecture to areas to focused 
 
 - **L1 — Architecture:** system boundaries and major flows live in [`architecture.md`](architecture.md). Keep diagrams in Mermaid when they clarify the design.
 - **L2 — Area indexes:** each area `README.md` summarizes its scope and links to its topic guides and available component references.
-- **L3 — Type or component pages:** add a page when a stable component has a contract useful to maintainers or callers. Mirror the conceptual source area at `docs/<area>/<Type>.md`; for example, a future Core model reference could be `docs/core/Wallet.md`.
+- **L3 — Type or component pages:** add a page when a stable component has a contract useful to maintainers or callers. Flatten nested source folders to `docs/<area>/<Type>.md`; for example, a future Core model reference could be `docs/core/Wallet.md`.
 - **L4 — Member contracts:** create separate pages only when a non-trivial public method, input, or behavior needs its own navigation target. Trivial accessors do not need pages.
 - **L5 — Examples and validation recipes:** keep concrete examples, commands, or representative tests linked from the relevant component page. Existing test guides and operational guides remain in their area.
 
 Existing topic pages such as `docs/core/models.md` and `docs/app/services.md` remain area-level guides. New type pages should be linked from their L2 index; add a link only when the page exists so offline link checks remain meaningful. Area indexes may identify future references as planned paths in text.
+
+Link guides spanning several areas under [Guides and policy](README.md#guides-and-policy) in `docs/README.md`.
 
 ## Component page template
 

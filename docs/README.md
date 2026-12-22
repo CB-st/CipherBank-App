@@ -46,7 +46,9 @@ Start with an area index for focused topic pages and future type references:
 
 ### Guides and policy
 
-- [Documentation conventions](conventions.md) — page shape, source links, and mirrored paths.
+- [Documentation conventions](conventions.md) — page shape, source paths, and mirrored paths.
 - [Module composition](agentic/MODULE_COMPOSITION.md) — explicit feature registration and ViewModel/platform boundaries.
 - [Certificate pinning setup](config/CERTIFICATE_PINNING_SETUP.md) — platform certificate configuration.
+- [Sonar quality-gate policy](../config/sonar/README.md) — Sonar as the source of truth for the quality gate and CI's role.
+- [Encrypted user-data blocks](USER_DATA_ENCRYPTION.md) — client-encrypted preferences and configuration for cross-device restore.
 - [Review decisions](review/REVIEW_DECISIONS.md) — declined or changed reviewer requests and rationale.
