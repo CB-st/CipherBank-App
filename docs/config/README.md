@@ -133,4 +133,4 @@ Optional: `bootstrap`, `plugins`, `include`/`exclude` for inspections.
 
 ## Related Documentation
 
-- [Documentation Conventions](../conventions.md) – Component page structure and mirrored paths
+- [Documentation Conventions](../conventions.md) – Component page structure and paths
