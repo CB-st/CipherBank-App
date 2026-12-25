@@ -129,7 +129,7 @@ public partial class PurchaseViewModel(
             Amount = parsed;
             CalculateTotalCost();
         }
-        else if (string.IsNullOrWhiteSpace(value))
+        else
         {
             Amount = 0;
             CalculateTotalCost();
