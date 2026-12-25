@@ -34,6 +34,17 @@ public sealed class SensitiveLogRedactionCallSiteTests
         source.Should().Contain("is not SecureStorage");
     }
 
+    [Fact]
+    public void WalletViewModel_DoesNotLogSendDestination()
+    {
+        string source = ReadRepoFile("CipherBank-app/ViewModels/WalletViewModel.cs");
+
+        source.Should().Contain("LogSendingCrypto(_logger, SendAmount, SelectedWallet.CryptoSymbol.Value)");
+        source.Should().NotContain("LogSendingCrypto(_logger, SendAmount, SelectedWallet.CryptoSymbol.Value, SendToAddress)");
+        source.Should().Contain("Message = \"Sending {Amount} {Symbol}\"");
+        source.Should().NotContain("Message = \"Sending {Amount} {Symbol} to {Address}\"");
+    }
+
     private static string ReadRepoFile(string relativePath)
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

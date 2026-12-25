@@ -339,7 +339,7 @@ public partial class WalletViewModel : ObservableObject, IDisposable
 
         try
         {
-            LogSendingCrypto(_logger, SendAmount, SelectedWallet.CryptoSymbol.Value, SendToAddress);
+            LogSendingCrypto(_logger, SendAmount, SelectedWallet.CryptoSymbol.Value);
 
             Transaction transaction = await _transactionService.SendCryptoAsync(
                 SelectedWallet.Id, SendToAddress, SendAmount, _cts.Token);
@@ -446,8 +446,8 @@ public partial class WalletViewModel : ObservableObject, IDisposable
     [LoggerMessage(Level = LogLevel.Error, Message = "Error loading transactions")]
     private static partial void LogErrorLoadingTransactions(ILogger logger, Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Sending {Amount} {Symbol} to {Address}")]
-    private static partial void LogSendingCrypto(ILogger logger, decimal amount, string symbol, string address);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sending {Amount} {Symbol}")]
+    private static partial void LogSendingCrypto(ILogger logger, decimal amount, string symbol);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Send completed. Transaction ID: {TransactionId}")]
     private static partial void LogSendCompleted(ILogger logger, string transactionId);
