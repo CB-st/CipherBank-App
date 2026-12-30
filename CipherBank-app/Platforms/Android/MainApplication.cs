@@ -10,5 +10,12 @@ namespace CipherBank_app;
 [Application]
 public class MainApplication(IntPtr handle, JniHandleOwnership ownership) : MauiApplication(handle, ownership)
 {
-    protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+    protected override MauiApp CreateMauiApp()
+    {
+#if !DEBUG
+        Platforms.Android.AndroidNetworkSecurityConfigValidator.Validate(
+            Resources ?? throw new InvalidOperationException("Android resources are unavailable."));
+#endif
+        return MauiProgram.CreateMauiApp();
+    }
 }

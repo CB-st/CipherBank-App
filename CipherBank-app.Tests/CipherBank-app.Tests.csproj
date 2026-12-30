@@ -42,4 +42,12 @@
     <ProjectReference Include="..\CipherBank-app.Core\CipherBank-app.Core.csproj" />
   </ItemGroup>
 
+  <!-- Pure XDocument pin-config validation is Android-schema logic with no Android
+       APIs. Compile the source here so unit tests can feed in-memory XML without
+       referencing the MAUI head or walking repository files. -->
+  <ItemGroup>
+    <Compile Include="..\CipherBank-app\Platforms\Android\AndroidNetworkSecurityConfigXmlValidator.cs"
+             Link="Platforms\Android\AndroidNetworkSecurityConfigXmlValidator.cs" />
+  </ItemGroup>
+
 </Project>
