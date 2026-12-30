@@ -89,6 +89,28 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
     }
 
     [Fact]
+    public void Validate_RejectsMissingPinSetExpiration()
+    {
+        string xml = ValidConfigXml(includeExpiration: false);
+
+        Action act = () => Validate(xml);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*expiration*");
+    }
+
+    [Fact]
+    public void Validate_RejectsPinWithNonSha256Digest()
+    {
+        string xml = ValidConfigXml(productionDigest: "SHA-1");
+
+        Action act = () => Validate(xml);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*SHA-256*");
+    }
+
+    [Fact]
     public void Validate_RejectsOverridePinsTrue()
     {
         string xml = ValidConfigXml(
@@ -104,6 +126,40 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*overridePins*");
+    }
+
+    [Fact]
+    public void Validate_AcceptsDebugOverridesCertificatesWithoutOverridePins()
+    {
+        string xml = ValidConfigXml(
+            extraXml: """
+                <debug-overrides>
+                    <trust-anchors>
+                        <certificates src="user" />
+                    </trust-anchors>
+                </debug-overrides>
+                """);
+
+        Action act = () => Validate(xml);
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Validate_AcceptsDebugOverridesCertificatesWithOverridePinsFalse()
+    {
+        string xml = ValidConfigXml(
+            extraXml: """
+                <debug-overrides>
+                    <trust-anchors>
+                        <certificates src="user" overridePins="false" />
+                    </trust-anchors>
+                </debug-overrides>
+                """);
+
+        Action act = () => Validate(xml);
+
+        act.Should().NotThrow();
     }
 
     [Fact]
@@ -129,7 +185,57 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
     }
 
     [Fact]
+    public void Validate_RejectsSandboxHostWithoutIncludeSubdomains()
+    {
+        string xml = ValidConfigXml(sandboxIncludeSubdomains: null);
+
+        Action act = () => Validate(xml);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*includeSubdomains*");
+    }
+
+    [Fact]
+    public void Validate_RejectsDuplicateHostEntries()
+    {
+        string xml = ValidConfigXml(
+            extraXml: $"""
+                <domain-config>
+                    <domain includeSubdomains="true">{CertificatePinPolicy.ProductionHost}</domain>
+                    <pin-set expiration="2027-12-31">
+                        <pin digest="SHA-256">{ProductionPrimaryPin}</pin>
+                        <pin digest="SHA-256">{ProductionBackupPin}</pin>
+                    </pin-set>
+                </domain-config>
+                """);
+
+        Action act = () => Validate(xml);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*duplicate*");
+    }
+
+    [Fact]
     public void Validate_DoesNotMixNestedDomainConfigPinSets()
+    {
+        string xml = ValidConfigXml(
+            nestedProductionChildXml: $"""
+                    <domain-config>
+                        <domain includeSubdomains="true">payments.{CertificatePinPolicy.ProductionHost}</domain>
+                        <pin-set expiration="2027-12-31">
+                            <pin digest="SHA-256">{ProductionPrimaryPin}</pin>
+                            <pin digest="SHA-256">{ProductionBackupPin}</pin>
+                        </pin-set>
+                    </domain-config>
+                """);
+
+        Action act = () => Validate(xml);
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Validate_RejectsNestedPinnedHostWithDifferentPins()
     {
         string xml = ValidConfigXml(
             nestedProductionChildXml: $"""
@@ -144,7 +250,8 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
 
         Action act = () => Validate(xml);
 
-        act.Should().NotThrow();
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*do not match*");
     }
 
     private static void Validate(string xml)
@@ -161,7 +268,10 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
     private static string ValidConfigXml(
         string? productionPrimaryPin = null,
         string expiration = "2027-12-31",
+        bool includeExpiration = true,
+        string productionDigest = "SHA-256",
         string? productionIncludeSubdomains = "true",
+        string? sandboxIncludeSubdomains = "true",
         string? productionCleartextTrafficPermitted = null,
         string extraXml = "",
         string nestedProductionChildXml = "")
@@ -169,23 +279,29 @@ public sealed class AndroidNetworkSecurityConfigXmlValidatorTests
         string productionDomainAttributes = productionIncludeSubdomains is null
             ? string.Empty
             : $" includeSubdomains=\"{productionIncludeSubdomains}\"";
+        string sandboxDomainAttributes = sandboxIncludeSubdomains is null
+            ? string.Empty
+            : $" includeSubdomains=\"{sandboxIncludeSubdomains}\"";
         string productionConfigAttributes = productionCleartextTrafficPermitted is null
             ? string.Empty
             : $" cleartextTrafficPermitted=\"{productionCleartextTrafficPermitted}\"";
+        string pinSetOpen = includeExpiration
+            ? $"<pin-set expiration=\"{expiration}\">"
+            : "<pin-set>";
 
         return $"""
             <network-security-config>
                 <domain-config{productionConfigAttributes}>
                     <domain{productionDomainAttributes}>{CertificatePinPolicy.ProductionHost}</domain>
-                    <pin-set expiration="{expiration}">
-                        <pin digest="SHA-256">{productionPrimaryPin ?? ProductionPrimaryPin}</pin>
+                    {pinSetOpen}
+                        <pin digest="{productionDigest}">{productionPrimaryPin ?? ProductionPrimaryPin}</pin>
                         <pin digest="SHA-256">{ProductionBackupPin}</pin>
                     </pin-set>
             {nestedProductionChildXml}
                 </domain-config>
                 <domain-config>
-                    <domain includeSubdomains="true">{CertificatePinPolicy.SandboxHost}</domain>
-                    <pin-set expiration="{expiration}">
+                    <domain{sandboxDomainAttributes}>{CertificatePinPolicy.SandboxHost}</domain>
+                    {pinSetOpen}
                         <pin digest="SHA-256">{SandboxPrimaryPin}</pin>
                         <pin digest="SHA-256">{SandboxBackupPin}</pin>
                     </pin-set>

@@ -108,10 +108,17 @@ conversion. In non-Debug Android builds,
 `AndroidNetworkSecurityConfigValidator.cs` reads the compiled XML resource and
 `AndroidNetworkSecurityConfigXmlValidator.cs` rejects placeholders, malformed or
 non-canonical SHA-256 Base64 digests, pin sets that do not exactly match
-`CertificatePinPolicy`, expired or unparseable `<pin-set>` expiration dates,
-`overridePins="true"` bypasses, `cleartextTrafficPermitted="true"` on pinned
-domains, pinned `<domain>` entries without `includeSubdomains="true"`, and
-nested `<domain-config>` pin sets that would otherwise bleed across hosts.
+`CertificatePinPolicy` for every host that `RequiresPinning` (including nested
+or subdomain `<domain-config>` entries), expired, missing, or unparseable
+`<pin-set>` expiration dates, `overridePins="true"` bypasses,
+`cleartextTrafficPermitted="true"` on pinned domains, pinned `<domain>` entries
+without `includeSubdomains="true"`, and nested `<domain-config>` pin sets that
+would otherwise bleed across hosts.
+
+**Non-Debug Android startup:** those builds fail at startup with an exception
+during `CreateMauiApp` while `network_security_config.xml` or the C# policy
+still contain `REPLACE_WITH_*` placeholders. Keep each `<pin-set expiration>`
+date in the future; an expired date is rejected by the same startup check.
 
 ### Windows
 

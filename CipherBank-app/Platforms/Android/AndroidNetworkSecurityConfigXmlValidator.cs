@@ -50,14 +50,12 @@ internal static class AndroidNetworkSecurityConfigXmlValidator
         ValidatePinSetExpirations(document, timeProvider);
 
         Dictionary<string, List<string>> pinsByHost = ReadPinsByHost(document);
-        ValidateConfiguredHost(
+        RequireConfiguredHost(pinsByHost, CertificatePinPolicy.ProductionHost);
+        RequireConfiguredHost(pinsByHost, CertificatePinPolicy.SandboxHost);
+        ValidatePinnedHostPins(
             pinsByHost,
-            CertificatePinPolicy.ProductionHost,
             productionPrimaryPin,
-            productionBackupPin);
-        ValidateConfiguredHost(
-            pinsByHost,
-            CertificatePinPolicy.SandboxHost,
+            productionBackupPin,
             sandboxPrimaryPin,
             sandboxBackupPin);
     }
@@ -77,7 +75,8 @@ internal static class AndroidNetworkSecurityConfigXmlValidator
         {
             foreach (XElement certificates in debugOverrides.Descendants(CertificatesElement))
             {
-                if (!IsFalse(certificates.Attribute(OverridePinsAttribute)?.Value))
+                string? overridePins = certificates.Attribute(OverridePinsAttribute)?.Value;
+                if (overridePins is not null && !IsFalse(overridePins))
                 {
                     throw new InvalidOperationException(
                         "Android network security config must not set overridePins=\"true\".");
@@ -227,18 +226,44 @@ internal static class AndroidNetworkSecurityConfigXmlValidator
         }
     }
 
-    private static void ValidateConfiguredHost(
+    private static void RequireConfiguredHost(
         Dictionary<string, List<string>> pinsByHost,
-        string host,
-        string primaryPin,
-        string backupPin)
+        string host)
     {
-        if (!pinsByHost.TryGetValue(host, out List<string>? configuredPins))
+        if (!pinsByHost.ContainsKey(host))
         {
             throw new InvalidOperationException(
                 $"Android network security config has no pin set for {host}.");
         }
+    }
 
+    private static void ValidatePinnedHostPins(
+        Dictionary<string, List<string>> pinsByHost,
+        string productionPrimaryPin,
+        string productionBackupPin,
+        string sandboxPrimaryPin,
+        string sandboxBackupPin)
+    {
+        foreach (KeyValuePair<string, List<string>> entry in pinsByHost)
+        {
+            if (!CertificatePinPolicy.RequiresPinning(entry.Key))
+            {
+                continue;
+            }
+
+            bool productionHost = HostMatches(entry.Key, CertificatePinPolicy.ProductionHost);
+            string primaryPin = productionHost ? productionPrimaryPin : sandboxPrimaryPin;
+            string backupPin = productionHost ? productionBackupPin : sandboxBackupPin;
+            ValidatePinSet(entry.Key, entry.Value, primaryPin, backupPin);
+        }
+    }
+
+    private static void ValidatePinSet(
+        string host,
+        List<string> configuredPins,
+        string primaryPin,
+        string backupPin)
+    {
         string[] expectedPins = [primaryPin, backupPin];
         if (configuredPins.Count != expectedPins.Length
             || !configuredPins.ToHashSet(StringComparer.Ordinal).SetEquals(expectedPins))
@@ -247,6 +272,10 @@ internal static class AndroidNetworkSecurityConfigXmlValidator
                 $"Android network security pins do not match CertificatePinPolicy for {host}.");
         }
     }
+
+    private static bool HostMatches(string hostname, string pinnedHost) =>
+        string.Equals(hostname, pinnedHost, StringComparison.OrdinalIgnoreCase)
+        || hostname.EndsWith("." + pinnedHost, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTrue(string? value) =>
         string.Equals(value, TrueValue, StringComparison.OrdinalIgnoreCase);
