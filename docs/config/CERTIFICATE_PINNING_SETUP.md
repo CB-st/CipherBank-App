@@ -4,13 +4,16 @@ This guide explains how to configure certificate pinning for the CipherBank mobi
 
 Shared hostname and C# pin matching policy lives in
 `CipherBank-app.Core/Security/CertificatePinPolicy.cs`. Android enforces the
-same values through `network_security_config.xml`; update both together.
+same values through
+`CipherBank-app/Platforms/Android/Resources/xml/network_security_config.xml`.
+Update both together; Android Release startup validates the resource against
+the C# policy before creating the app.
 
 ## Overview
 
 The CipherBank app implements certificate pinning on all platforms:
 - **iOS/Mac Catalyst**: `Platforms/iOS/CertificatePinningHandler.cs`
-- **Android**: `Platforms/Android/NetworkSecurityConfig.xml`
+- **Android**: `Platforms/Android/Resources/xml/network_security_config.xml`
 - **Windows**: `Platforms/Windows/WindowsCertificatePinningHandler.cs`
 
 ## Prerequisites
@@ -87,7 +90,7 @@ private static readonly string[] PinnedPublicKeys = new[]
 
 ### Android
 
-Edit `CipherBank-app/Platforms/Android/NetworkSecurityConfig.xml`:
+Edit `CipherBank-app/Platforms/Android/Resources/xml/network_security_config.xml`:
 
 ```xml
 <domain-config>
@@ -100,6 +103,11 @@ Edit `CipherBank-app/Platforms/Android/NetworkSecurityConfig.xml`:
 ```
 
 **Note**: Android pins do NOT include the `sha256/` prefix.
+`Platforms/Android/AndroidCertificatePinPolicy.cs` owns that platform-specific
+conversion. In non-Debug Android builds,
+`AndroidNetworkSecurityConfigValidator.cs` reads the compiled XML resource and
+rejects placeholders, malformed or non-canonical SHA-256 Base64 digests, and
+pin sets that do not exactly match `CertificatePinPolicy`.
 
 ### Windows
 
@@ -198,7 +206,8 @@ or on failure:
 
 ### Android-specific issues
 
-- Verify `NetworkSecurityConfig.xml` is in `Platforms/Android/` folder
+- Verify `network_security_config.xml` is in
+  `Platforms/Android/Resources/xml/`
 - Check that pins are base64-encoded (without `sha256/` prefix)
 - Verify `AndroidManifest.xml` references the config correctly
 - Check logcat for network security errors
@@ -214,7 +223,9 @@ or on failure:
 | Platform | File | Description |
 |----------|------|-------------|
 | iOS/Mac | `Platforms/iOS/CertificatePinningHandler.cs` | NSUrlSessionHandler implementation |
-| Android | `Platforms/Android/NetworkSecurityConfig.xml` | Network security configuration |
+| Android | `Platforms/Android/Resources/xml/network_security_config.xml` | Network security configuration |
+| Android | `Platforms/Android/AndroidCertificatePinPolicy.cs` | Converts C# pins to Android digest values |
+| Android | `Platforms/Android/AndroidNetworkSecurityConfigValidator.cs` | Release startup resource validation |
 | Windows | `Platforms/Windows/WindowsCertificatePinningHandler.cs` | HttpClientHandler implementation |
 | Shared | `Services/PlatformHttpHandlerFactory.cs` | Factory for platform-specific handlers |
 
