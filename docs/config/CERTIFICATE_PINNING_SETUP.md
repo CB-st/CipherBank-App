@@ -106,8 +106,12 @@ Edit `CipherBank-app/Platforms/Android/Resources/xml/network_security_config.xml
 `Platforms/Android/AndroidCertificatePinPolicy.cs` owns that platform-specific
 conversion. In non-Debug Android builds,
 `AndroidNetworkSecurityConfigValidator.cs` reads the compiled XML resource and
-rejects placeholders, malformed or non-canonical SHA-256 Base64 digests, and
-pin sets that do not exactly match `CertificatePinPolicy`.
+`AndroidNetworkSecurityConfigXmlValidator.cs` rejects placeholders, malformed or
+non-canonical SHA-256 Base64 digests, pin sets that do not exactly match
+`CertificatePinPolicy`, expired or unparseable `<pin-set>` expiration dates,
+`overridePins="true"` bypasses, `cleartextTrafficPermitted="true"` on pinned
+domains, pinned `<domain>` entries without `includeSubdomains="true"`, and
+nested `<domain-config>` pin sets that would otherwise bleed across hosts.
 
 ### Windows
 
@@ -226,6 +230,7 @@ or on failure:
 | Android | `Platforms/Android/Resources/xml/network_security_config.xml` | Network security configuration |
 | Android | `Platforms/Android/AndroidCertificatePinPolicy.cs` | Converts C# pins to Android digest values |
 | Android | `Platforms/Android/AndroidNetworkSecurityConfigValidator.cs` | Release startup resource validation |
+| Android | `Platforms/Android/AndroidNetworkSecurityConfigXmlValidator.cs` | Pure XML pin-config validation |
 | Windows | `Platforms/Windows/WindowsCertificatePinningHandler.cs` | HttpClientHandler implementation |
 | Shared | `Services/PlatformHttpHandlerFactory.cs` | Factory for platform-specific handlers |
 
